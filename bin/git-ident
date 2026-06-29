@@ -1,0 +1,500 @@
+#!/bin/sh
+set -eu
+
+script_path=$0
+if [ -L "$script_path" ]; then
+  link_target=$(readlink "$script_path")
+  case "$link_target" in
+    /*) script_path=$link_target ;;
+    *) script_path=$(dirname -- "$script_path")/$link_target ;;
+  esac
+fi
+
+repo_dir=$(
+  CDPATH=
+  cd -- "$(dirname -- "$script_path")/.." && pwd
+)
+
+git_ident_print_version() {
+  version_path=$repo_dir/VERSION
+
+  if [ ! -f "$version_path" ]; then
+    printf '%s\n' "error: version file is missing: $version_path" >&2
+    exit 1
+  fi
+
+  git_ident_version=$(sed -n '1p' "$version_path")
+  printf 'git-ident %s\n' "$git_ident_version"
+}
+
+case "${1:-}" in
+  -V | --version)
+    git_ident_print_version
+    exit 0
+    ;;
+esac
+
+# shellcheck disable=SC1091
+{
+  . "$repo_dir/scripts/lib/jq.sh"
+  . "$repo_dir/scripts/lib/paths.sh"
+  . "$repo_dir/scripts/lib/git-config.sh"
+  . "$repo_dir/scripts/lib/repositories.sh"
+  . "$repo_dir/scripts/lib/projects.sh"
+  . "$repo_dir/scripts/lib/prompt.sh"
+  . "$repo_dir/scripts/lib/profiles.sh"
+  . "$repo_dir/scripts/lib/commit-metadata.sh"
+  . "$repo_dir/scripts/lib/signing.sh"
+  . "$repo_dir/scripts/lib/auth.sh"
+  . "$repo_dir/scripts/lib/auth-github.sh"
+  . "$repo_dir/scripts/lib/profile-validation.sh"
+  . "$repo_dir/scripts/lib/profile-format.sh"
+  . "$repo_dir/scripts/lib/check-profiles.sh"
+  . "$repo_dir/scripts/lib/check-projects.sh"
+  . "$repo_dir/scripts/lib/check-backups.sh"
+  . "$repo_dir/scripts/lib/profile-application.sh"
+}
+
+git_ident_require_jq "$repo_dir" 1.7
+
+git_ident_load_command() {
+  command_name=$1
+  command_path=$repo_dir/scripts/lib/commands/$command_name.sh
+
+  if [ ! -f "$command_path" ]; then
+    printf '%s\n' "error: command implementation is missing: $command_name" >&2
+    exit 1
+  fi
+
+  # shellcheck disable=SC1090
+  . "$command_path"
+}
+
+git_ident_print_usage() {
+  printf '%s\n' 'usage: git ident <command> [profile]'
+}
+
+git_ident_print_help_hint() {
+  printf '%s\n' 'hint: run git ident --help'
+}
+
+git_ident_print_help() {
+  git_ident_print_usage
+  printf '%s\n' ''
+  printf '%s\n' 'Manage Git identity profiles.'
+  printf '%s\n' ''
+  printf '%s\n' 'commands:'
+  printf '%s\n' '  list, ls            List configured profile names'
+  printf '%s\n' '  add <profile>       Create a profile'
+  printf '%s\n' '  edit <profile>      Edit a profile'
+  printf '%s\n' '  remove, rm [--force] <profile>'
+  printf '%s\n' '                      Remove a profile'
+  printf '%s\n' '  use <profile>       Use a profile for the current repository'
+  printf '%s\n' '  unset               Unset the profile for the current repository'
+  printf '%s\n' '  check               Check projects.json and profiles'
+  printf '%s\n' '  reapply             Reapply repository profiles from projects.json'
+  printf '%s\n' '  show <profile>      Show profile details'
+  printf '%s\n' '  current             Show the profile selected for this repository'
+  printf '%s\n' '  status              Show current profile details'
+  printf '%s\n' '  gh <args>           Run gh with the current repository profile'
+  printf '%s\n' ''
+  printf '%s\n' 'options:'
+  printf '%s\n' '  -h, --help          Show command help'
+  printf '%s\n' '  -V, --version       Show version'
+}
+
+git_ident_print_command_usage() {
+  command_name=$1
+
+  case "$command_name" in
+    list | ls)
+      printf 'usage: git ident %s\n' "$command_name"
+      ;;
+    add)
+      printf '%s\n' 'usage: git ident add <profile>'
+      ;;
+    edit)
+      printf '%s\n' 'usage: git ident edit <profile>'
+      ;;
+    remove | rm)
+      printf 'usage: git ident %s [--force] <profile>\n' "$command_name"
+      ;;
+    use)
+      printf '%s\n' 'usage: git ident use <profile>'
+      ;;
+    unset)
+      printf '%s\n' 'usage: git ident unset'
+      ;;
+    check)
+      printf '%s\n' 'usage: git ident check'
+      ;;
+    reapply)
+      printf '%s\n' 'usage: git ident reapply [--prune]'
+      ;;
+    show)
+      printf '%s\n' 'usage: git ident show [--json] <profile>'
+      ;;
+    current)
+      printf '%s\n' 'usage: git ident current'
+      ;;
+    status)
+      printf '%s\n' 'usage: git ident status [--json]'
+      ;;
+    gh)
+      printf '%s\n' 'usage: git ident gh <gh-args>'
+      ;;
+  esac
+}
+
+git_ident_print_command_help() {
+  command_name=$1
+
+  git_ident_print_command_usage "$command_name"
+  printf '%s\n' ''
+
+  case "$command_name" in
+    list)
+      printf '%s\n' 'List configured profile names.'
+      ;;
+    ls)
+      printf '%s\n' 'Alias for list.'
+      ;;
+    add)
+      printf '%s\n' 'Create a profile.'
+      ;;
+    edit)
+      printf '%s\n' 'Edit a profile.'
+      ;;
+    remove)
+      printf '%s\n' 'Remove a profile.'
+      ;;
+    rm)
+      printf '%s\n' 'Alias for remove.'
+      ;;
+    use)
+      printf '%s\n' 'Use a profile for the current Git repository.'
+      ;;
+    unset)
+      printf '%s\n' 'Unset the profile for the current Git repository.'
+      ;;
+    check)
+      printf '%s\n' 'Check projects.json and profiles.'
+      ;;
+    reapply)
+      printf '%s\n' 'Reapply profiles to repositories tracked in projects.json.'
+      ;;
+    show)
+      printf '%s\n' 'Show profile details.'
+      ;;
+    current)
+      printf '%s\n' 'Show the profile selected for the current Git repository.'
+      ;;
+    status)
+      printf '%s\n' 'Show current profile details.'
+      ;;
+    gh)
+      printf '%s\n' 'Run GitHub CLI with the current repository profile.'
+      ;;
+  esac
+
+  printf '%s\n' ''
+  printf '%s\n' 'options:'
+  printf '%s\n' '  -h, --help          Show command help'
+  case "$command_name" in
+    remove | rm)
+      printf '%s\n' '  --force             Remove the profile file even when tracked repositories use it'
+      ;;
+    reapply)
+      printf '%s\n' '  --prune             Remove stale repository entries after reapply'
+      ;;
+    show | status)
+      printf '%s\n' '  --json              Print compact JSON'
+      ;;
+  esac
+}
+
+git_ident_handle_command_options() {
+  command_name=$1
+  shift
+
+  for argument; do
+    case "$argument" in
+      -h | --help)
+        git_ident_print_command_help "$command_name"
+        exit 0
+        ;;
+      -*)
+        printf 'error: unknown option: %s\n' "$argument" >&2
+        git_ident_print_command_usage "$command_name" >&2
+        exit 1
+        ;;
+    esac
+  done
+}
+
+git_ident_parse_show_options() {
+  git_ident_show_json=false
+  git_ident_show_profile=
+
+  shift
+  for argument; do
+    case "$argument" in
+      -h | --help)
+        git_ident_print_command_help show
+        exit 0
+        ;;
+      --json)
+        git_ident_show_json=true
+        ;;
+      -*)
+        printf 'error: unknown option: %s\n' "$argument" >&2
+        git_ident_print_command_usage show >&2
+        exit 1
+        ;;
+      *)
+        if [ -n "$git_ident_show_profile" ]; then
+          git_ident_print_command_usage show >&2
+          exit 1
+        fi
+
+        git_ident_show_profile=$argument
+        ;;
+    esac
+  done
+
+  if [ -z "$git_ident_show_profile" ]; then
+    git_ident_print_command_usage show >&2
+    exit 1
+  fi
+}
+
+git_ident_parse_status_options() {
+  git_ident_status_json=false
+
+  shift
+  for argument; do
+    case "$argument" in
+      -h | --help)
+        git_ident_print_command_help status
+        exit 0
+        ;;
+      --json)
+        git_ident_status_json=true
+        ;;
+      -*)
+        printf 'error: unknown option: %s\n' "$argument" >&2
+        git_ident_print_command_usage status >&2
+        exit 1
+        ;;
+      *)
+        git_ident_print_command_usage status >&2
+        exit 1
+        ;;
+    esac
+  done
+}
+
+git_ident_parse_reapply_options() {
+  git_ident_reapply_prune=false
+
+  shift
+  for argument; do
+    case "$argument" in
+      -h | --help)
+        git_ident_print_command_help reapply
+        exit 0
+        ;;
+      --prune)
+        git_ident_reapply_prune=true
+        ;;
+      -*)
+        printf 'error: unknown option: %s\n' "$argument" >&2
+        git_ident_print_command_usage reapply >&2
+        exit 1
+        ;;
+      *)
+        git_ident_print_command_usage reapply >&2
+        exit 1
+        ;;
+    esac
+  done
+}
+
+git_ident_parse_remove_options() {
+  git_ident_remove_force=false
+  git_ident_remove_profile=
+  command_name=$1
+
+  shift
+  for argument; do
+    case "$argument" in
+      -h | --help)
+        git_ident_print_command_help "$command_name"
+        exit 0
+        ;;
+      --force)
+        git_ident_remove_force=true
+        ;;
+      -*)
+        printf 'error: unknown option: %s\n' "$argument" >&2
+        git_ident_print_command_usage "$command_name" >&2
+        exit 1
+        ;;
+      *)
+        if [ -n "$git_ident_remove_profile" ]; then
+          git_ident_print_command_usage "$command_name" >&2
+          exit 1
+        fi
+
+        git_ident_remove_profile=$argument
+        ;;
+    esac
+  done
+
+  if [ -z "$git_ident_remove_profile" ]; then
+    git_ident_print_command_usage "$command_name" >&2
+    exit 1
+  fi
+}
+
+case "${1:-}" in
+  -h | --help)
+    git_ident_print_help
+    ;;
+  list | ls)
+    git_ident_handle_command_options "$@"
+
+    if [ "$#" -ne 1 ]; then
+      git_ident_print_command_usage "$1" >&2
+      exit 1
+    fi
+
+    git_ident_load_command list
+    git_ident_list
+    ;;
+  add)
+    git_ident_handle_command_options "$@"
+
+    if [ "$#" -ne 2 ]; then
+      git_ident_print_command_usage "$1" >&2
+      exit 1
+    fi
+
+    git_ident_load_command add
+    git_ident_add "$2"
+    ;;
+  edit)
+    git_ident_handle_command_options "$@"
+
+    if [ "$#" -ne 2 ]; then
+      git_ident_print_command_usage "$1" >&2
+      exit 1
+    fi
+
+    git_ident_load_command edit
+    git_ident_edit "$2"
+    ;;
+  remove | rm)
+    git_ident_parse_remove_options "$@"
+    git_ident_load_command remove
+    git_ident_remove "$git_ident_remove_profile" "$git_ident_remove_force"
+    ;;
+  use)
+    git_ident_handle_command_options "$@"
+
+    if [ "$#" -ne 2 ]; then
+      git_ident_print_command_usage "$1" >&2
+      exit 1
+    fi
+
+    git_ident_load_command use
+    git_ident_use "$2"
+    ;;
+  unset)
+    git_ident_handle_command_options "$@"
+
+    if [ "$#" -ne 1 ]; then
+      git_ident_print_command_usage "$1" >&2
+      exit 1
+    fi
+
+    git_ident_load_command unset
+    git_ident_unset
+    ;;
+  check)
+    git_ident_handle_command_options "$@"
+
+    if [ "$#" -ne 1 ]; then
+      git_ident_print_command_usage "$1" >&2
+      exit 1
+    fi
+
+    git_ident_load_command check
+    git_ident_check
+    ;;
+  reapply)
+    git_ident_parse_reapply_options "$@"
+    git_ident_load_command reapply
+    git_ident_reapply "$git_ident_reapply_prune"
+    ;;
+  show)
+    git_ident_parse_show_options "$@"
+    git_ident_load_command show
+    git_ident_show "$git_ident_show_profile" "$git_ident_show_json"
+    ;;
+  current)
+    git_ident_handle_command_options "$@"
+
+    if [ "$#" -ne 1 ]; then
+      git_ident_print_command_usage "$1" >&2
+      exit 1
+    fi
+
+    git_ident_load_command current
+    git_ident_current
+    ;;
+  status)
+    git_ident_parse_status_options "$@"
+    git_ident_load_command status
+    git_ident_status "$git_ident_status_json"
+    ;;
+  gh)
+    shift
+
+    if [ "$#" -eq 0 ]; then
+      git_ident_print_command_usage gh >&2
+      exit 1
+    fi
+
+    git_ident_load_command gh
+    git_ident_gh "$@"
+    ;;
+  credential-helper)
+    git_ident_load_command credential-helper
+    git_ident_credential_helper "${2:-}"
+    ;;
+  signing-key)
+    if [ "$#" -ne 2 ]; then
+      printf '%s\n' 'usage: git ident signing-key <fingerprint>' >&2
+      exit 1
+    fi
+
+    git_ident_load_command signing-key
+    git_ident_signing_key_command "$2"
+    ;;
+  '')
+    git_ident_print_usage >&2
+    git_ident_print_help_hint >&2
+    exit 1
+    ;;
+  -*)
+    printf 'error: unknown option: %s\n' "$1" >&2
+    git_ident_print_usage >&2
+    exit 1
+    ;;
+  *)
+    printf 'error: unknown command: %s\n' "$1" >&2
+    git_ident_print_usage >&2
+    exit 1
+    ;;
+esac

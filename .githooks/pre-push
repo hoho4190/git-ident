@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+repo_dir=$(git rev-parse --show-toplevel)
+
+cd "$repo_dir"
+
+printf '%s\n' 'pre-push: running format check'
+./scripts/format-check
+
+printf '%s\n' 'pre-push: running lint check'
+./scripts/lint-check
+
+printf '%s\n' 'pre-push: running tests'
+./scripts/test
+
+printf '%s\n' 'pre-push: checks passed'
