@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+repo_dir=$(
+  CDPATH=
+  cd -- "$(dirname -- "$0")/.." && pwd
+)
+
+cd "$repo_dir"
+
+tests/cli/top-level.sh
+tests/cli/reapply.sh
+tests/cli/remove.sh
+tests/cli/use-unset.sh
+tests/cli/gh-wrapper.sh
+tests/cli/signing-key.sh
+tests/cli/add-edit.sh
+tests/cli/profile-display.sh
+tests/cli/profile-recovery.sh
+tests/cli/install-uninstall.sh

@@ -1,0 +1,56 @@
+#!/bin/sh
+set -eu
+
+repo_dir=$(
+  CDPATH=
+  cd -- "$(dirname -- "$0")/.." && pwd
+)
+source_path="$repo_dir/bin/git-ident"
+man_source_path="$repo_dir/share/man/man1/git-ident.1"
+bindir="${BINDIR:-${HOME}/.local/bin}"
+mandir="${MANDIR:-${HOME}/.local/share/man}"
+link_path="$bindir/git-ident"
+man1dir="$mandir/man1"
+man_link_path="$man1dir/git-ident.1"
+
+# shellcheck disable=SC1091
+. "$repo_dir/scripts/lib/jq.sh"
+. "$repo_dir/scripts/lib/symlinks.sh"
+
+if [ ! -x "$source_path" ]; then
+  printf '%s\n' "error: $source_path is not executable" >&2
+  exit 1
+fi
+
+if [ ! -f "$man_source_path" ]; then
+  printf '%s\n' "error: $man_source_path is missing" >&2
+  exit 1
+fi
+
+git_ident_require_jq "$repo_dir" 1.7
+
+mkdir -p "$bindir" "$man1dir"
+git_ident_install_link "$source_path" "$link_path"
+git_ident_install_link "$man_source_path" "$man_link_path"
+
+printf '%s\n' "installed: $link_path"
+printf '%s\n' "manual: $man_link_path"
+git_ident_version=$("$link_path" --version)
+printf 'Installed %s. Try: git ident\n' "$git_ident_version"
+
+case ":$PATH:" in
+  *":$bindir:"*) ;;
+  *)
+    printf '%s\n' "add this to your shell profile if needed:"
+    printf '%s\n' "  export PATH=\"$bindir:\$PATH\""
+    ;;
+esac
+
+case ":${MANPATH:-}:" in
+  *":$mandir:"*) ;;
+  *)
+    printf '%s\n' ''
+    printf '%s\n' 'Optional: if man git-ident cannot find the manual, add this to your shell profile:'
+    printf '%s\n' "  export MANPATH=\"$mandir:\${MANPATH:-}\""
+    ;;
+esac

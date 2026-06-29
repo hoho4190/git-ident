@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+
+shell_paths='bin
+.githooks
+.devcontainer/post-create.sh
+scripts
+tests'
+
+if ! command -v shfmt > /dev/null 2>&1; then
+  printf '%s\n' 'error: shfmt is required' >&2
+  exit 1
+fi
+
+repo_dir=$(
+  CDPATH=
+  cd -- "$(dirname -- "$0")/.." && pwd
+)
+
+cd "$repo_dir"
+printf '%s\n' "$shell_paths" \
+  | while IFS= read -r shell_path; do
+    shfmt --apply-ignore -d "$shell_path"
+  done

@@ -1,0 +1,207 @@
+.TH GIT-IDENT 1 2026-06-26
+.SH NAME
+git-ident \- manage Git identity profiles
+.SH SYNOPSIS
+.B git ident -V
+.br
+.B git ident --version
+.br
+.B git ident
+.I command
+.RI [ profile ]
+.SH DESCRIPTION
+.B git ident
+manages Git identity profiles for individual repositories.
+Applying a profile writes repository-local Git configuration and records the
+repository in
+.B projects.json
+so it can be reapplied or restored later.
+It does not write global Git configuration.
+.PP
+Profiles contain commit metadata, an SSH signing public key fingerprint, and a
+GitHub authentication user.
+.B git-ident
+never stores private keys or GitHub tokens.
+The matching SSH key must be available through
+.B ssh-agent
+when applying a profile and when Git later creates signed commits or tags.
+.PP
+For GitHub HTTPS remotes and
+.BR "git ident gh" ,
+the selected GitHub user must be authenticated with
+.BR gh .
+SSH remotes continue to use the normal SSH setup.
+For full command behavior, output examples, and failure cases, see the command
+reference documentation.
+.SH COMMANDS
+.TP
+.B list
+List configured profile names.
+.TP
+.B ls
+Alias for
+.BR list .
+.TP
+.BI add " profile"
+Create a profile by prompting for a name, email address, SSH signing key
+fingerprint, and GitHub auth user.
+The signing key value is a
+.B SHA256:
+public key fingerprint, not key material.
+.TP
+.BI edit " profile"
+Edit an existing profile.
+Blank prompt responses keep the current field value, and repositories using the
+profile are reapplied after a successful edit.
+.TP
+.BI remove " [--force] profile"
+Remove a profile.
+Without
+.BR --force ,
+the command refuses to remove profiles still used by tracked repositories.
+.TP
+.BI rm " [--force] profile"
+Alias for
+.BR remove .
+.TP
+.BI use " profile"
+Use a profile for the current Git repository.
+This configures repository-local commit author, SSH signing, and, for GitHub
+HTTPS remotes, HTTPS credentials for the profile's GitHub user.
+.TP
+.BI gh " args"
+Run one GitHub CLI command with the profile selected for the current
+repository.
+Use this instead of plain
+.B gh
+for repository GitHub operations that must use the selected profile.
+.TP
+.B unset
+Unset the profile for the current repository and restore the local Git
+configuration that was present before
+.B git-ident
+first managed the repository.
+.TP
+.B check
+Check configured profiles and tracked repositories without changing
+configuration.
+This is useful after manual profile edits, after moving repositories, and before
+uninstalling.
+.TP
+.B reapply
+Reapply recorded profiles to repositories tracked in
+.BR projects.json .
+Use
+.B --prune
+to remove confirmed stale repository entries after reapplying.
+.TP
+.BI show " profile"
+Show profile details.
+Use
+.B --json
+to print compact JSON.
+.TP
+.B current
+Show the profile selected for the current repository.
+.TP
+.B status
+Show current repository profile details.
+Use
+.B --json
+to print compact JSON.
+.SH FILES
+.TP
+.B ${XDG_CONFIG_HOME:-$HOME/.config}/git-ident/profiles/<profile>.json
+Profile JSON files containing commit metadata, signing key fingerprint, and
+GitHub auth metadata.
+.TP
+.B ${XDG_CONFIG_HOME:-$HOME/.config}/git-ident/projects.json
+Tracked repository selections and restore data.
+.SH OPTIONS
+.TP
+.B -h, --help
+Show built-in command help.
+For
+.BR "git ident gh" ,
+.B -h
+and
+.B --help
+are passed to GitHub CLI.
+.TP
+.B -V, --version
+Show the current
+.B git-ident
+version.
+.TP
+.B --json
+Print compact JSON.
+Supported by
+.B show
+and
+.BR status .
+.TP
+.B --force
+Remove a profile file even when tracked repositories still reference it.
+Supported by
+.B remove
+and
+.BR rm .
+.TP
+.B --prune
+Remove confirmed stale repository entries after
+.B reapply
+processes tracked repositories.
+.SH TROUBLESHOOTING
+If
+.B git ident use
+reports that an HTTPS origin uses a different GitHub user, remove the username
+from the remote URL or use a profile with the matching GitHub auth user.
+.PP
+If the SSH signing key is not found, confirm that
+.B ssh-agent
+is running and that
+.B ssh-add -l -E sha256
+shows the configured fingerprint.
+.PP
+If
+.B git ident check
+reports stale repositories, run
+.B git ident reapply --prune
+and confirm the prompt to remove stale entries.
+.SH UNINSTALL
+.B scripts/uninstall
+removes the installed executable and manual page symlinks, restores tracked
+repositories from saved local Git configuration, and removes the
+.B git-ident
+configuration directory.
+.SH SEE ALSO
+The source tree includes
+.B docs/commands.md
+for detailed command behavior, output examples, and failure cases.
+.SH EXAMPLES
+.TP
+.B git ident add work
+Create a profile.
+.TP
+.B git ident use work
+Apply the profile in the current repository.
+.TP
+.B git ident status
+Show the current repository profile details.
+.TP
+.B git ident gh pr list
+Run
+.B gh pr list
+with the current repository profile.
+.TP
+.B git ident unset
+Restore the previous repository-local Git configuration.
+.TP
+.B git ident check
+Check configured profiles and tracked repositories.
+.TP
+.B git ident reapply --prune
+Reapply tracked repositories and prune confirmed stale entries.
+.TP
+.B git ident show --json work
+Show a profile as compact JSON.

@@ -1,0 +1,42 @@
+{
+  "name": "git-ident Ubuntu 24.04",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "postCreateCommand": "./.devcontainer/post-create.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        // Shell formatter
+        "mkhl.shfmt",
+
+        // Shell linter
+        "timonwong.shellcheck",
+
+        // GitHub Actions support
+        "github.vscode-github-actions",
+
+        // Todo tree
+        "gruntfuggly.todo-tree",
+
+        // codex
+        "openai.chatgpt"
+      ],
+      "settings": {
+        // gruntfuggly.todo-tree: use ripgrep binary installed in the container
+        "todo-tree.ripgrep.ripgrep": "/usr/local/bin/rg"
+      }
+    }
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers-extra/features/ripgrep:1": {},
+    "ghcr.io/devcontainers-extra/features/shfmt:1": {
+      "version": "3.13.1"
+    },
+    "ghcr.io/devcontainers-extra/features/shellcheck:1": {
+      "version": "0.11.0"
+    },
+    "ghcr.io/rocker-org/devcontainer-features/apt-packages:1": {
+      "packages": "man-db"
+    }
+  }
+}

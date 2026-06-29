@@ -1,0 +1,60 @@
+# Release Drafter
+# https://github.com/release-drafter/release-drafter
+
+name-template: 'v$RESOLVED_VERSION 🚀'
+tag-template: 'v$RESOLVED_VERSION'
+categories:
+  - title: '💥 Breaking Changes'
+    when:
+      labels:
+        - 'impact: 💥 breaking'
+  - title: '✨ Features'
+    when:
+      labels:
+        - 'type: ✨ feat'
+  - title: '🐛 Bug Fixes'
+    when:
+      labels:
+        - 'type: 🐛 fix'
+  - title: '🧰 Maintenance'
+    when:
+      labels:
+        - 'type: ♻️ refactor'
+        - 'type: 🧪 test'
+        - 'type: 🎨 style'
+        - 'type: 🏗️ build'
+        - 'type: ⚙️ ci'
+        - 'type: 🧹 chore'
+        - 'dependencies'
+  - title: '📚 Documentation'
+    when:
+      labels:
+        - 'type: 📚 docs'
+  - type: 'version-resolver'
+    semver-increment: 'major'
+    when:
+      labels:
+        - 'release: 💥 major'
+        - 'impact: 💥 breaking'
+  - type: 'version-resolver'
+    semver-increment: 'minor'
+    when:
+      labels:
+        - 'release: ✨ minor'
+        - 'type: ✨ feat'
+  - type: 'version-resolver'
+    semver-increment: 'patch'
+    when:
+      labels:
+        - 'release: 🛠️ patch'
+  - type: 'version-resolver'
+    semver-increment: 'patch'
+change-template: '- $TITLE @$AUTHOR (#$NUMBER)'
+change-title-escapes: '\<*_&' # You can add # and @ to disable mentions, and add ` to disable code blocks.
+template: |
+  ## What's Changed
+
+  $CHANGES
+footer: |
+
+  **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...v$RESOLVED_VERSION

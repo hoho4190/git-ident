@@ -1,0 +1,101 @@
+#!/bin/sh
+set -eu
+
+repo_dir=$(
+  CDPATH=
+  cd -- "$(dirname -- "$0")/.." && pwd
+)
+source_path="$repo_dir/bin/git-ident"
+man_source_path="$repo_dir/share/man/man1/git-ident.1"
+bindir="${BINDIR:-${HOME}/.local/bin}"
+mandir="${MANDIR:-${HOME}/.local/share/man}"
+link_path="$bindir/git-ident"
+man1dir="$mandir/man1"
+man_link_path="$mandir/man1/git-ident.1"
+
+# shellcheck disable=SC1091
+{
+  . "$repo_dir/scripts/lib/jq.sh"
+  . "$repo_dir/scripts/lib/symlinks.sh"
+  . "$repo_dir/scripts/lib/paths.sh"
+  . "$repo_dir/scripts/lib/git-config.sh"
+  . "$repo_dir/scripts/lib/repositories.sh"
+  . "$repo_dir/scripts/lib/projects.sh"
+  . "$repo_dir/scripts/lib/profiles.sh"
+  . "$repo_dir/scripts/lib/commit-metadata.sh"
+  . "$repo_dir/scripts/lib/signing.sh"
+  . "$repo_dir/scripts/lib/auth.sh"
+  . "$repo_dir/scripts/lib/auth-github.sh"
+}
+
+config_dir=$git_ident_config_dir
+projects_path=$(git_ident_projects_path)
+
+remove_config_dir() {
+  if [ ! -e "$config_dir" ]; then
+    printf '%s\n' "not found: $config_dir"
+    return
+  fi
+
+  if [ ! -d "$config_dir" ]; then
+    printf '%s\n' "error: $config_dir exists and is not a directory" >&2
+    exit 1
+  fi
+
+  rm -rf "$config_dir"
+  printf '%s\n' "removed: $config_dir"
+}
+
+warn_cannot_restore_project() {
+  project_root=$1
+  project_status=$2
+
+  printf '%s\n' "warning: cannot restore Git config backup: $project_root ($project_status)" >&2
+}
+
+restore_project_backup() {
+  project_root=$1
+  project_status=$(git_ident_project_status "$project_root")
+
+  if [ "$project_status" != valid ]; then
+    warn_cannot_restore_project "$project_root" "$project_status"
+    return
+  fi
+
+  (
+    CDPATH=
+    cd -- "$project_root"
+    git_ident_commit_metadata_restore "$project_root" "$projects_path"
+    git_ident_signing_restore "$project_root" "$projects_path"
+    git_ident_auth_restore "$project_root" "$projects_path"
+  )
+
+  printf '%s\n' "restored: $project_root"
+}
+
+restore_project_backups() {
+  if [ ! -e "$projects_path" ]; then
+    return
+  fi
+
+  git_ident_require_jq "$repo_dir" 1.7
+
+  project_roots=$(git_ident_projects_list_roots)
+
+  if [ -z "$project_roots" ]; then
+    return
+  fi
+
+  printf '%s\n' "$project_roots" | while IFS= read -r project_root; do
+    restore_project_backup "$project_root"
+  done
+}
+
+git_ident_remove_link "$source_path" "$link_path"
+git_ident_remove_link "$man_source_path" "$man_link_path"
+git_ident_remove_empty_dir "$man1dir"
+git_ident_remove_empty_dir "$mandir"
+restore_project_backups
+remove_config_dir
+
+printf '%s\n' 'Uninstalled git-ident successfully.'

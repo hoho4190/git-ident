@@ -1,0 +1,87 @@
+# Issue PR Labeler
+# https://github.com/hoho4190/issue-pr-labeler
+
+settings:
+  skipIfBot: false
+  removeUnmatchedLabels: true
+  onMissingLabel: error
+  dryRun: false
+
+rules:
+  pr:
+    - label: 'type: ✨ feat'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^feat(?:\([^)]+\))?!?: .+$/i'
+
+    - label: 'type: 🐛 fix'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^fix(?:\([^)]+\))?!?: .+$/i'
+
+    - label: 'type: ♻️ refactor'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^refactor(?:\([^)]+\))?!?: .+$/i'
+
+    - label: 'type: 🧪 test'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^test(?:\([^)]+\))?!?: .+$/i'
+
+    - label: 'type: 🎨 style'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^style(?:\([^)]+\))?!?: .+$/i'
+
+    - label: 'type: 🏗️ build'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^build(?:\([^)]+\))?!?: .+$/i'
+
+    - label: 'type: ⚙️ ci'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^ci(?:\([^)]+\))?!?: .+$/i'
+
+    - label: 'type: 🧹 chore'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^chore(?:\([^)]+\))?!?: .+$/i'
+
+    - label: 'type: 📚 docs'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^docs(?:\([^)]+\))?!?: .+$/i'
+
+    - label: 'type: 🚀 release'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^release(?:\([^)]+\))?!?: .+$/i'
+
+    - label: 'impact: 💥 breaking'
+      skipIfBot: true
+      matches:
+        - operator: all
+          conditions:
+            - commit-message-subjects: '/^(?:feat|fix|refactor|test|style|build|ci|chore|docs|release)(?:\([^)]+\))?!: .+$/i'
